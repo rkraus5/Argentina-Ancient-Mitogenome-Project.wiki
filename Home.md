@@ -1,11 +1,6 @@
 Welcome to the Argentina-Ancient-Mitogenome-Project wiki!
 
-# ISAAC Login and Project ID
-Project ID: ISAAC-UTK0329
-```
-ssh rkraus5@login.isaac.tennessee.edu
-cd /lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002
-```
+
 # FastQC
 Unzip all of the `fastq.gz` files:
 ```
