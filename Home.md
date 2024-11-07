@@ -63,6 +63,6 @@ Write a script named `adapterremoval.sh` for running the trimming step:
 eval "$(conda shell.bash hook)"
 conda activate adapterremoval
 
-AdapterRemoval --file1 reads_1.fastq.gz --file2 reads_2.fastq.gz
+AdapterRemoval --file1 MA4238_710_KrausOct2024_S1_R1_001.fastq MA4244_735_KrausOct2024_S2_R1_001.fastq MA4246_748_KrausOct2024_S3_R1_001.fastq MA4275_555_KrausOct2024_S4_R1_001.fastq MA4277_720_KrausOct2024_S5_R1_001.fastq MA4293_626_2364_KrausOct2024_S6_R1_001.fastq MA4296_79RI_KrausOct2024_S7_R1_001.fastq MA4300_731_KrausOct2024_S8_R1_001.fastq --file2 MA4238_710_KrausOct2024_S1_R2_001.fastq MA4244_735_KrausOct2024_S2_R2_001.fastq MA4246_748_KrausOct2024_S3_R2_001.fastq MA4275_555_KrausOct2024_S4_R2_001.fastq MA4277_720_KrausOct2024_S5_R2_001.fastq MA4293_626_2364_KrausOct2024_S6_R2_001.fastq MA4296_79RI_KrausOct2024_S7_R2_001.fastq MA4300_731_KrausOct2024_S8_R2_001.fastq --adapter1 AGATCGGAAGAGCACACGTCTGAACTCCAGTCA --adapter2 AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
