@@ -62,11 +62,12 @@ Write a script named `adapterremoval.sh` for running the trimming step:
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
+#SBATCH --error=adapter_removal_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate adapterremoval
 
-SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID} p" samples.txt)
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID}p" samples.txt)
 
 AdapterRemoval \
 --file1 ${SAMPLE}_R1_001.fastq \
@@ -78,7 +79,6 @@ AdapterRemoval \
 --output1 ${SAMPLE}_trimmed_R1.fastq \
 --output2 ${SAMPLE}_trimmed_R2.fastq \
 --outputcollapsed ${SAMPLE}_collapsed.fastq \
---outputcollapsedtruncated ${SAMPLE}_collapsed_truncated.fastq \
---outputuncombined ${SAMPLE}_uncombined.fastq
+--outputcollapsedtruncated ${SAMPLE}_collapsed_truncated.fastq
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
