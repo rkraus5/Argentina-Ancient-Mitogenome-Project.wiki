@@ -47,22 +47,38 @@ Create a conda environment for `AdapterRemoval v2` and install the program:
 ```
 conda create -n adapterremoval bioconda::adapterremoval
 ```
+Create a file with a list of sample names called `samples.txt`. 
+
 Write a script named `adapterremoval.sh` for running the trimming step:
 ```
 #!/bin/bash
 #SBATCH -J adapterremoval
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
+#SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
 
 eval "$(conda shell.bash hook)"
 conda activate adapterremoval
 
-AdapterRemoval --file1 MA4238_710_KrausOct2024_S1_R1_001.fastq MA4244_735_KrausOct2024_S2_R1_001.fastq MA4246_748_KrausOct2024_S3_R1_001.fastq MA4275_555_KrausOct2024_S4_R1_001.fastq MA4277_720_KrausOct2024_S5_R1_001.fastq MA4293_626_2364_KrausOct2024_S6_R1_001.fastq MA4296_79RI_KrausOct2024_S7_R1_001.fastq MA4300_731_KrausOct2024_S8_R1_001.fastq --file2 MA4238_710_KrausOct2024_S1_R2_001.fastq MA4244_735_KrausOct2024_S2_R2_001.fastq MA4246_748_KrausOct2024_S3_R2_001.fastq MA4275_555_KrausOct2024_S4_R2_001.fastq MA4277_720_KrausOct2024_S5_R2_001.fastq MA4293_626_2364_KrausOct2024_S6_R2_001.fastq MA4296_79RI_KrausOct2024_S7_R2_001.fastq MA4300_731_KrausOct2024_S8_R2_001.fastq --adapter1 AGATCGGAAGAGCACACGTCTGAACTCCAGTCA --adapter2 AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT
+SAMPLE=$(sed -n "${SLURM_ARRAY_TASK_ID} p" samples.txt)
+
+AdapterRemoval \
+--file1 ${SAMPLE}_R1_001.fastq \
+--file2 ${SAMPLE}_R2_001.fastq \
+--adapter1 AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
+--adapter2 AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT \
+--minquality 30 \
+--minlength 30 \
+--output1 ${SAMPLE}_trimmed_R1.fastq \
+--output2 ${SAMPLE}_trimmed_R2.fastq \
+--outputcollapsed ${SAMPLE}_collapsed.fastq \
+--outputcollapsedtruncated ${SAMPLE}_collapsed_truncated.fastq \
+--outputuncombined ${SAMPLE}_uncombined.fastq
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
