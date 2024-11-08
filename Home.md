@@ -74,15 +74,10 @@ AdapterRemoval \
 --file2 ${SAMPLE}_R2_001.fastq \
 --adapter1 AGATCGGAAGAGCACACGTCTGAACTCCAGTCA \
 --adapter2 AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT \
---collapse \
---minalignmentlength 11 \
---mm 0 \
 --trimqualities \
 --minquality 30 \
 --minlength 30 \
 --output1 ${SAMPLE}_trimmed_R1.fastq \
---output2 ${SAMPLE}_trimmed_R2.fastq \
---outputcollapsed ${SAMPLE}_collapsed.fastq \
---outputcollapsedtruncated ${SAMPLE}_collapsed_truncated.fastq
+--output2 ${SAMPLE}_trimmed_R2.fastq 
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
