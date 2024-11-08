@@ -82,3 +82,16 @@ AdapterRemoval \
 --singleton ${SAMPLE}_singleton.fastq
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
+
+# 3. Alignment with `bwa`
+Create a new directory and symbolically link all of the trimmed .fastq files (R1 and R2):
+```
+mkdir 3_bwa
+cd 3_bwa
+ln -s ../2_adapterremoval/*trimmed*.fastq .
+```
+Download the reference genome from NCBI using their Entrez Direct tools:
+```
+conda install entrez-direct
+efetch -db nucleotide -id NC_012920.1 -format fasta > rCRS.fasta
+```
