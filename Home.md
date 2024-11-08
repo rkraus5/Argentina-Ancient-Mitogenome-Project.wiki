@@ -78,6 +78,7 @@ AdapterRemoval \
 --minquality 30 \
 --minlength 30 \
 --output1 ${SAMPLE}_trimmed_R1.fastq \
---output2 ${SAMPLE}_trimmed_R2.fastq 
+--output2 ${SAMPLE}_trimmed_R2.fastq \
+--singleton ${SAMPLE}_singleton.fastq
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
