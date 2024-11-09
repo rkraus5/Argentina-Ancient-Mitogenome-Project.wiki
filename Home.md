@@ -160,7 +160,7 @@ ${R2} \
 ```
 Run the script with `sbatch bwa_align.sh`.
 
-Now, we can extract stats from the .bam files using `samtools flagstat` and redirect that output to a new file. Create a script named bam_stats.sh:
+Change into the new `alinged` directory where your .bam files are stored. Now, we can extract stats from the .bam files using `samtools flagstat` and redirect that output to a new file. Create a script named bam_stats.sh:
 ```
 #SBATCH -J bam_stats
 #SBATCH -A ISAAC-UTK0329
