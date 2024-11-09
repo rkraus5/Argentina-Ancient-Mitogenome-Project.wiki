@@ -158,7 +158,21 @@ ${R2} \
 | samtools sort -@ 8 -m 16G \
 -o ${BAM}
 ```
+Now, we can extract stats from the sorted.bam files using samtools flagstat and redirect that output to a new file:
+```
+#SBATCH -J align_stats
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=1
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
 
-Read Groups?
-
-need to index!!
+for file in *bam
+do
+samtools flagstat $file > $file.stats
+done
+```
+# 4. Adding Read Groups and Indexing BAM Files
