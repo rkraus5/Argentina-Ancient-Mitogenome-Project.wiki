@@ -90,8 +90,51 @@ mkdir 3_bwa
 cd 3_bwa
 ln -s ../2_adapterremoval/*trimmed*.fastq .
 ```
-Download the reference genome from NCBI using their Entrez Direct tools:
+Download the reference genome from NCBI using their Entrez Direct tool:
 ```
-conda install entrez-direct
+conda create -n entrezdirect bioconda::entrez-direct
+conda active entrezdirect
 efetch -db nucleotide -id NC_012920.1 -format fasta > rCRS.fasta
+```
+Create a conda environment for `bwa` and install the program:
+```
+conda create -n bwa bioconda::bwa
+```
+Index the reference genome:
+```
+#!/bin/bash
+#SBATCH -J bwaindex
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+
+eval "$(conda shell.bash hook)"
+conda activate bwa
+
+bwa index rCRS.fasta
+```
+Run this with `sbatch bwaindex.sh`.
+
+Now we can run `bwa`! Create a script named rCRSbwa.sh:
+```
+#!/bin/bash
+#SBATCH -J rCRSbwa
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+
+eval "$(conda shell.bash hook)"
+conda activate bwa
+
+bwa mem 
 ```
