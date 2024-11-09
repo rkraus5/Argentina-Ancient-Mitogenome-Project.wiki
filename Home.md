@@ -120,21 +120,45 @@ bwa index rCRS.fasta
 ```
 Run this with `sbatch bwaindex.sh`.
 
-Now we can run `bwa`! Create a script named rCRSbwa.sh:
+Now we can run `bwa`! Create a script named bwa_align.sh:
 ```
 #!/bin/bash
-#SBATCH -J rCRSbwa
+#SBATCH -J bwa_align
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=8
+#SBATCH --mem 16G
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
+#SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
+#SBATCH --error=bwa_align_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate bwa
+module load samtools
 
-bwa mem 
+OUTDIR=aligned
+
+mkdir -p ${OUTDIR}
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+
+R1=${SAMPLE}_trimmed_R1.fastq
+R2=${SAMPLE}_trimmed_R2.fastq
+
+BAM=${OUTDIR}/${SAMPLE}.bam
+
+bwa mem -t 8 \
+rCRS.fasta \
+${R1} \
+${R2} \
+| samtools sort -@ 8 -m 16G \
+-o ${BAM}
 ```
+
+Read Groups?
+
+need to index!!
