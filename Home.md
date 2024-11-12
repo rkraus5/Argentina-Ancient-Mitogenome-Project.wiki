@@ -207,7 +207,7 @@ conda activate gatk
 
 gatk AddOrReplaceReadGroups \
 --INPUT S1.bam \
---OUPUT S1.RG.bam \
+--OUTPUT S1.RG.bam \
 --RGSM  S1 \
 --RGLB NEBNext \
 --RGPL ILLUMINA \
