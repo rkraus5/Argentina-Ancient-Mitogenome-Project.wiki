@@ -185,10 +185,6 @@ Run the script with `sbatch bam_stats.sh`.
 # 4. Adding Read Groups and Indexing BAM Files
 Before calling variants, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool.
 
-First, create a conda environment for `gatk` and install the program:
-```
-conda create -n gatk bioconda::gatk
-```
 Write a script named `add_read_groups.sh`:
 ```
 #!/bin/bash
@@ -213,6 +209,8 @@ AddOrReplaceReadGroups \
 --RGPL ILLUMINA \
 --RGPU VL00838.5.AAG73HLM5.1.ATCACG
 ```
+Run this with `sbatch add_read_groups.sh`. 
+
 Now, create an script for indexing the .bam files:
 ```
 #!/bin/bash
