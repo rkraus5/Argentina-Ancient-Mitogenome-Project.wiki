@@ -202,14 +202,31 @@ Write a script named `add_read_groups.sh`:
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
 
-eval "$(conda shell.bash hook)"
-conda activate gatk
+module load gatk
 
-gatk AddOrReplaceReadGroups \
+gatk \
+AddOrReplaceReadGroups \
 --INPUT S1.bam \
 --OUTPUT S1.RG.bam \
 --RGSM  S1 \
 --RGLB NEBNext \
 --RGPL ILLUMINA \
 --RGPU VL00838.5.AAG73HLM5.1.ATCACG
+```
+Now, create an script for indexing the .bam files with `samtools index`:
+```
+#!/bin/bash
+#SBATCH -J bam_index
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=1
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+
+module load samtools/1.16.1-gcc
+
+samtools index S1.RG.bam
 ```
