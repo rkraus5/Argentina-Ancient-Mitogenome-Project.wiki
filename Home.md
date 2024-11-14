@@ -213,10 +213,10 @@ AddOrReplaceReadGroups \
 --RGPL ILLUMINA \
 --RGPU VL00838.5.AAG73HLM5.1.ATCACG
 ```
-Now, create an script for indexing the .bam files with `samtools index`:
+Now, create an script for indexing the .bam files:
 ```
 #!/bin/bash
-#SBATCH -J bam_index
+#SBATCH -J index
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
@@ -228,5 +228,8 @@ Now, create an script for indexing the .bam files with `samtools index`:
 
 module load samtools/1.16.1-gcc
 
-samtools index S1.RG.bam
+for file in *.RG.bam
+do
+samtools index $file
+done
 ```
