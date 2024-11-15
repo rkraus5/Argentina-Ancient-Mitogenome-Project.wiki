@@ -182,10 +182,7 @@ done
 ```
 Run the script with `sbatch bam_stats.sh`.
 
-# 4. Adding Read Groups and Indexing BAM Files
-Before calling variants, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool.
-
-Write a script named `add_read_groups.sh`:
+Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named `add_read_groups.sh`:
 ```
 #!/bin/bash
 #SBATCH -J add_read_groups
@@ -209,9 +206,68 @@ AddOrReplaceReadGroups \
 --RGPL ILLUMINA \
 --RGPU VL00838.5.AAG73HLM5.1.ATCACG
 ```
-Run this with `sbatch add_read_groups.sh`. 
+Run this with `sbatch add_read_groups.sh`. Make sure to run this separately for each sample with the correct read group information. 
 
-Now, create an script for indexing the .bam files:
+# 4. Deduplication, Quality Filtering, and Merging Paired-End Reads
+
+Move out of the 3_bwa folder, create a new directory for this step, change into it, and symbolically link the .RG.bam files from the last step:
+```
+cd ../..
+mkdir 4_DedupFilterMerge
+cd 4_DedupFilterMerge
+ln -s ../3_bwa/aligned/*.RG.bam .
+```
+
+Create a script named dedup_filter_merge.sh to process the .bam files using `samtools`:
+```
+#!/bin/bash
+#SBATCH -J dedup_filter_merge
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem 12G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=dedup_filter_merge_%A_%a.err
+
+module load samtools/1.16.1-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.RG.bam"
+FIXMATE_BAM="${SAMPLE}.fixmate.bam"
+DEDUP_BAM="${SAMPLE}.dedup.bam"
+FILTERED_BAM="${SAMPLE}.filtered.bam"
+MERGED_BAM="${SAMPLE}.final.merged.bam"
+
+samtools fixmate -m -@ 4 "${INPUT_BAM}" "${FIXMATE_BAM}"
+
+samtools markdup -r -@ 4 "${FIXMATE_BAM}" "${DEDUP_BAM}"
+
+samtools view -b -F 4 -q 30 -@ 4 -o "${FILTERED_BAM}" "${DEDUP_BAM}" 
+
+samtools merge -@ 4 -o "${MERGED_BAM}" "${FILTERED_BAM}"
+
+samtools index "${MERGED_BAM}"
+
+echo "Sample ${SAMPLE} completed."
+```
+Here's an explanation of each step:
+1. `samtools fixmate` adds mate information (-m) to paired-end reads which is required before duplicate marking.
+2. `samtools markdup` marks and removes (-r) any duplicate reads.
+3. `samtools view` filters out unaligned reads (-F 4) and reads with a mapping quality less than 30 (-q 30) and generates a BAM output file (-b).
+4. `samtools merge` merges the filtered paired-end reads.
+5. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
+
+After processing, check that the original read group information was retained:
+```
+samtools view -H **.bam | grep '@RG'
+```
+
+Lastly, we will index the final .bam files using `samtools index`:
 ```
 #!/bin/bash
 #SBATCH -J index
