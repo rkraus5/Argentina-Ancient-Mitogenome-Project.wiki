@@ -245,9 +245,14 @@ MERGED_BAM="${SAMPLE}.final.merged.bam"
 
 samtools fixmate -m -@ 4 "${INPUT_BAM}" "${FIXMATE_BAM}"
 
-samtools markdup -r -@ 4 "${FIXMATE_BAM}" "${DEDUP_BAM}"
+samtools markdup -r -@ 4 -s "${FIXMATE_BAM}" "${DEDUP_BAM}"
 
 samtools view -b -F 4 -q 30 -@ 4 -o "${FILTERED_BAM}" "${DEDUP_BAM}" 
+
+input_filter=$(samtools view -c "${DEDUP_BAM}")
+passed_filter=$(samtools view -c -F 4 -q 30 "${DEDUP_BAM}")
+echo "Reads input to filtering (after deduplication): $input_filter"
+echo "Reads passing filtering (mapping quality >30 and aligned): $passed_filter"
 
 samtools merge -@ 4 -o "${MERGED_BAM}" "${FILTERED_BAM}"
 
@@ -267,23 +272,3 @@ After processing, check that the original read group information was retained:
 samtools view -H **.bam | grep '@RG'
 ```
 
-Lastly, we will index the final .bam files using `samtools index`:
-```
-#!/bin/bash
-#SBATCH -J index
-#SBATCH -A ISAAC-UTK0329
-#SBATCH --nodes=1
-#SBATCH --cpus-per-task=1
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-
-module load samtools/1.16.1-gcc
-
-for file in *.RG.bam
-do
-samtools index $file
-done
-```
