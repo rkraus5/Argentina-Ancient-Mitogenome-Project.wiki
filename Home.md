@@ -278,8 +278,8 @@ samtools view -H *.final.merged.bam | grep '@RG'
 Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
 ```
 cd ..
-mkdir 5_coverage
-cd 5_coverage
+mkdir 5_qualimap
+cd 5_qualimap
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
 ```
 Create a conda environment for `Qualimap` and install the program:
@@ -311,4 +311,14 @@ qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "${SAMPL
 ```
 Then run the script with `sbatch qualimap.sh`.
 
-To look at the results files, 
+To look at the results .pdf files, `scp` them to your local computer.
+
+# 6. Calling and filtering variants with `samtools mpileup`
+
+Move out of the `5_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the .final.merged.bam files.
+```
+cd ..
+mkdir 6_callvariants
+cd 6_callvariants
+ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+```
