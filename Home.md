@@ -130,22 +130,6 @@ Run this with `sbatch bwaindex.sh`.
 
 Now we can run `bwa`! Create a script named bwa_align.sh:
 ```
-#!/bin/bash
-#SBATCH -J bwa_align
-#SBATCH -A ISAAC-UTK0329
-#SBATCH --nodes=1
-#SBATCH --cpus-per-task=8
-#SBATCH --mem 16G
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
-#SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=bwa_align_%A_%a.err
-
-eval "$(conda shell.bash hook)"
-conda activate bwa
 module load samtools
 
 OUTDIR=aligned
@@ -291,7 +275,7 @@ After processing, check that the original read group information was retained:
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
 # 5. Calculate Mitogenome Coverage with `Qualimap`
-Move out of the 4_DedupFilterMerge analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
+Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
 ```
 cd ..
 mkdir 5_coverage
@@ -302,3 +286,29 @@ Create a conda environment for `Qualimap` and install the program:
 ```
 conda create -n qualimap bioconda::qualimap
 ```
+Write a script named qualimap.sh:
+```
+#!/bin/bash
+#SBATCH -J qualimap
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=9
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=qualimap_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate qualimap
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "{SAMPLE}.report.pdf"
+```
+Then run the script with `sbatch qualimap.sh`.
+
+To look at the results files, 
