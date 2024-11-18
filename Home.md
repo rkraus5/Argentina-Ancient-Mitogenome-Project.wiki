@@ -216,7 +216,7 @@ AddOrReplaceReadGroups \
 ```
 Run this with `sbatch add_read_groups.sh`. Make sure to run this separately for each sample with the correct read group information. 
 
-# 4. Deduplication, Quality Filtering, and Merging Paired-End Reads
+# 4. Deduplication, Quality Filtering, and Merging Paired-End Reads with `samtools`
 
 Move out of the 3_bwa folder, create a new directory for this step, change into it, and symbolically link the .RG.bam files from the last step:
 ```
@@ -290,4 +290,11 @@ After processing, check that the original read group information was retained:
 ```
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
-
+# 5. Calculate Mitogenome Coverage with `Qualimap`
+Move out of the 4_DedupFilterMerge analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
+```
+cd ..
+mkdir 5_coverage
+cd 5_coverage
+ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+```
