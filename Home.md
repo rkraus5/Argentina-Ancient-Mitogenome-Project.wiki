@@ -307,7 +307,7 @@ conda activate qualimap
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM="${SAMPLE}.final.merged.bam"
 
-qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "{SAMPLE}.report.pdf"
+qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "${SAMPLE}.report.pdf"
 ```
 Then run the script with `sbatch qualimap.sh`.
 
