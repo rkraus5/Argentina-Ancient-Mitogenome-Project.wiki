@@ -298,3 +298,7 @@ mkdir 5_coverage
 cd 5_coverage
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
 ```
+Create a conda environment for `Qualimap` and install the program:
+```
+conda create -n qualimap bioconda::qualimap
+```
