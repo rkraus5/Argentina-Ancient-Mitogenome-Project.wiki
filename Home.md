@@ -232,7 +232,7 @@ Create a script named dedup_filter_merge.sh to process the .bam files using `sam
 #SBATCH -J dedup_filter_merge
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=5
 #SBATCH --mem 12G
 #SBATCH -p short
 #SBATCH -q short
@@ -246,16 +246,22 @@ module load samtools/1.16.1-gcc
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM="${SAMPLE}.RG.bam"
+QUERY_SORT_BAM="${SAMPLE}.query.sort.bam"
 FIXMATE_BAM="${SAMPLE}.fixmate.bam"
+COORD_SORT_BAM="${SAMPLE}.coord.sort.bam"
 DEDUP_BAM="${SAMPLE}.dedup.bam"
 FILTERED_BAM="${SAMPLE}.filtered.bam"
 MERGED_BAM="${SAMPLE}.final.merged.bam"
 
-samtools fixmate -m -@ 4 "${INPUT_BAM}" "${FIXMATE_BAM}"
+samtools sort -n -@ 4 -o "${QUERY_SORT_BAM}" "${INPUT_BAM}"
 
-samtools markdup -r -@ 4 -s "${FIXMATE_BAM}" "${DEDUP_BAM}"
+samtools fixmate -m -@ 4 "${QUERY_SORT_BAM}" "${FIXMATE_BAM}"
 
-samtools view -b -F 4 -q 30 -@ 4 -o "${FILTERED_BAM}" "${DEDUP_BAM}" 
+samtools sort -@ 4 -o "${COORD_SORT_BAM}" "${FIXMATE_BAM}"
+
+samtools markdup -r -@ 4 -s "${COORD_SORT_BAM}" "${DEDUP_BAM}"
+
+samtools view -b -F 4 -q 30 -@ 4 -o "${FILTERED_BAM}" "${DEDUP_BAM}"
 
 input_filter=$(samtools view -c "${DEDUP_BAM}")
 passed_filter=$(samtools view -c -F 4 -q 30 "${DEDUP_BAM}")
@@ -271,12 +277,14 @@ echo "Sample ${SAMPLE} completed."
 Run the script with `sbatch dedup_filter_merge.sh`.
 
 Here's an explanation of each step:
-1. `samtools fixmate` adds mate information (-m) to paired-end reads which is required before duplicate marking.
-2. `samtools markdup` marks and removes (-r) any duplicate reads.
-3. `samtools view` filters out unaligned reads (-F 4) and reads with a mapping quality less than 30 (-q 30) and generates a BAM output file (-b).
-4. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the output.
-5. `samtools merge` merges the filtered paired-end reads.
-6. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
+1. `samtools sort -n` sorts the BAM file by query name which is required for `samtools fixmate` to work.
+2. `samtools fixmate` adds mate information (-m) to paired-end reads which is required before duplicate marking.
+3. `samtools sort` (without the -n flag) sorts the BAM file by coordinate (i.e., position in the reference genome) which is required for deduplication.
+4. `samtools markdup` marks and removes (-r) any duplicate reads.
+5. `samtools view` filters out unaligned reads (-F 4) and reads with a mapping quality less than 30 (-q 30) and generates a BAM output file (-b).
+6. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the output.
+7. `samtools merge` merges the filtered paired-end reads.
+8. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
 
 After processing, check that the original read group information was retained:
 ```
