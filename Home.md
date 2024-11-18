@@ -1,5 +1,13 @@
 Welcome to the Argentina-Ancient-Mitogenome-Project wiki!
 
+This wiki describes the bioinformatic pipeline for analyzing ancient human mitogenomes. Steps include quality control, trimming raw reads, aligning reads to the revised Cambridge Reference Sequence, removing duplicate reads and filtering aligned reads, merging paired-end data, calculating mitogenome coverage, calling and filtering variants, determining mtDNA haplogroup, assessing post-mortem damage profiles, and estimating modern mtDNA contamination rates. 
+
+Each of the following computational steps was performed on the University of Tennessee's ISAAC Next Generation high performance computing cluster. 
+
+Location of raw data and analysis steps:
+```
+/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002
+```
 
 # 1. Quality Control with `FastQC`
 Unzip all of the `fastq.gz` files:
@@ -12,7 +20,7 @@ mkdir 1_fastqc
 cd 1_fastqc
 ln -s ../raw_data/*.fastq .
 ```
-Write a script named `fastqc.sh` for running the `fastqc` program:
+Write a script named fastqc.sh for running the `fastqc` program:
 ```
 #!/bin/bash
 #SBATCH -J fastqc
@@ -31,7 +39,7 @@ fastqc *.fastq
 ```
 Then, run the script with `sbatch fastqc.sh`.
 
-In a new terminal, copy the resulting `.html` files to your personal computer for inspection:
+In a new terminal, copy the resulting .html files to your personal computer for inspection:
 ```
 scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/1_fastqc/\*html .
 ```
@@ -47,9 +55,9 @@ Create a conda environment for `AdapterRemoval v2` and install the program:
 ```
 conda create -n adapterremoval bioconda::adapterremoval
 ```
-Create a file with a list of sample names called `samples.txt`. 
+Create a file with a list of sample names called samples.txt. 
 
-Write a script named `adapterremoval.sh` for running the trimming step:
+Write a script named adapterremoval.sh for running the trimming step:
 ```
 #!/bin/bash
 #SBATCH -J adapterremoval
@@ -182,7 +190,7 @@ done
 ```
 Run the script with `sbatch bam_stats.sh`.
 
-Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named `add_read_groups.sh`:
+Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named add_read_groups.sh:
 ```
 #!/bin/bash
 #SBATCH -J add_read_groups
@@ -260,15 +268,18 @@ samtools index "${MERGED_BAM}"
 
 echo "Sample ${SAMPLE} completed."
 ```
+Run the script with `sbatch dedup_filter_merge.sh`.
+
 Here's an explanation of each step:
 1. `samtools fixmate` adds mate information (-m) to paired-end reads which is required before duplicate marking.
 2. `samtools markdup` marks and removes (-r) any duplicate reads.
 3. `samtools view` filters out unaligned reads (-F 4) and reads with a mapping quality less than 30 (-q 30) and generates a BAM output file (-b).
-4. `samtools merge` merges the filtered paired-end reads.
-5. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
+4. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the output.
+5. `samtools merge` merges the filtered paired-end reads.
+6. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
 
 After processing, check that the original read group information was retained:
 ```
-samtools view -H **.bam | grep '@RG'
+samtools view -H *.final.merged.bam | grep '@RG'
 ```
 
