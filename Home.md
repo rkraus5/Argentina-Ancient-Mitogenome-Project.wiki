@@ -286,7 +286,9 @@ After processing, check that the original read group information was retained:
 ```
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
-# 5. Assess Post-Mortem Damage Profiles and Rescale BAM Files with `mapdamage2`
+# 5. Assess Post-Mortem Damage and Rescale BAM Files with `mapdamage2`
+We will be running the `mapdamage2` program on each of the `.final.merged.bam` files from the previous step. This will produce statistical outputs and graphical representations of damage patterns and will rescale quality scores to downweigh likely-damaged positions during variant calling.
+
 Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for `mapdamage2`, change into it, and symbolically link all necessary files (i.e., the `.final.merged.bam` files from the previous analysis and the reference sequence with index):
 ```
 cd ..
@@ -306,7 +308,7 @@ Write a script named `mapdamage.sh`:
 #SBATCH -J mapdamage
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=8
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
@@ -321,20 +323,102 @@ conda activate mapdamage
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM="${SAMPLE}.final.merged.bam"
 
-...
-
+mapDamage -i ${INPUT_BAM} -r rCRS.fasta --rescale
 ```
 Run the script with `sbatch mapdamage.sh`.
 
+After the job is complete, move all of the .rescaled.bam files from within the sample-specific results directories into the 5_mapdamage directory for easier access in downstream steps. For example:
+```
+mv results_S1.final.merged/*bam .
+```
 
+# 6. Assess CpD Damage Patterns with `PMDtools`
+In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess CpD-specific damage patterns (i.e., cytosine deamination, or C-to-T substitutions). 
 
-
-# 6. Calculate Mitogenome Coverage with `qualimap`
-Move out of the `5_mapdamage` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.final.merged.bam` files from the previous analysis.
+Move out of the `5_mapdamage` folder, create a new directory for `PMDtools`, change into it, and symbolically link all of the `.final.merged.bam` files.
 ```
 cd ..
-mkdir 6_qualimap
-cd 6_qualimap
+mkdir 6_pmdtools
+cd 6_pmdtools
+ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+```
+Create a conda environment for `PMDtools` and install the program:
+```
+conda create -n pmdtools bioconda::pmdtools
+```
+
+`PMDtools` requires that the BAM/SAM files have the MD field present. To check if the MD tag exists, do:
+```
+samtools view S1.final.merged.bam | head
+```
+Make sure that you see a `MD:Z:<value>` tag within the optional fields at the end of each line. If not, you can use the `samtools calmd` tool to add the MD field to the file. 
+
+First, to plot deamination-derived damage patterns, write a script named `pmdtoolsplat.sh`:
+```
+#!/bin/bash
+#SBATCH -J pmdtoolsplat
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=pmdtools_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate pmdtools
+module load samtools/1.16.1-gcc
+module load R/4.2.0
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+samtools view ${INPUT_BAM} | pmdtools --platypus --requirebaseq 30 > ${SAMPLE}.PMD.txt
+
+R CMD BATCH plotPMD.v2.R
+
+cp PMD_plot.frag.pdf ${SAMPLE}.PMD.plot.pdf
+```
+Run the script with `sbatch pmdtoolsplat.sh`.
+
+Then, to calculate statistics at different damage thresholds, write a script called `pmdtoolsthreshold.sh`
+```
+#!/bin/bash
+#SBATCH -J pmdtoolsthreshold
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=pmdtoolsthreshold_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate pmdtools
+module load samtools/1.16.1-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+for THRESHOLD in 0 3; do
+OUTPUT="${SAMPLE}.PMD.threshold${THRESHOLD}.txt"
+samtools view ${INPUT_BAM} | pmdtools --platypus --threshold ${THRESHOLD} > ${OUTPUT}
+done
+```
+Run the script with `sbatch pmdtoolsthreshold.sh`.
+
+# 7. Calculate Mitogenome Coverage with `qualimap`
+Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `mapdamage2` analysis.
+```
+cd ..
+mkdir 7_qualimap
+cd 7_qualimap
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
 ```
 Create a conda environment for `qualimap` and install the program:
@@ -368,7 +452,7 @@ Then run the script with `sbatch qualimap.sh`.
 
 To look at the result files, `scp` them to your local computer.
 
-# 7. Generate Pileup and Call/Filter Variants
+# 8. Generate Pileup and Call/Filter Variants
 Move out of the `6_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the `.final.merged.bam` and `.final.merged.bam.bai` files, as well as the reference sequence and index).
 ```
 cd ..
