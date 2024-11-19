@@ -313,12 +313,57 @@ Then run the script with `sbatch qualimap.sh`.
 
 To look at the results .pdf files, `scp` them to your local computer.
 
-# 6. Calling and filtering variants with `samtools mpileup`
-
-Move out of the `5_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the .final.merged.bam files.
+# 6. Generate Pileup and Call/Filter Variants
+Move out of the `5_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the .final.merged.bam and .final.merged.bam.bai files, as well as the reference sequence and index).
 ```
 cd ..
 mkdir 6_callvariants
 cd 6_callvariants
-ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+ln -s ../4_DedupFilterMerge/*.final.merged.* .
+ln -s ../3_bwa/rCRS* .
+```
+Create a conda environment for `rtg-tools` and install the program:
+```
+conda create -n rtg bioconda::rtg-tools
+```
+
+Write a script called pileup_variants.sh:
+```
+#!/bin/bash
+#SBATCH -J pileup_variants
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=pileup_variants_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate rtg
+module load bcftools/1.16-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+VARIANTS_BCF="${SAMPLE}.variants.bcf"
+VARIANTS_VCF="${SAMPLE}.variants.vcf.gz"
+FILTERED_VCF="${SAMPLE}.filtered.variants.vcf.gz"
+
+bcftools mpileup -q 30 -Q 30 -f rCRS.fasta ${INPUT_BAM} -o ${VARIANTS_BCF}
+
+bcftools call -v -c --ploidy 1 -O z ${VARIANTS_BCF} -o ${VARIANTS_VCF}
+
+rtg vcffilter -d 5 -q 30 -i ${VARIANTS_VCF} -o ${FILTERED_VCF}
+```
+Here's an explanation of each step:
+1. `bcftools mpileup` computes the genotype likelihoods for each BAM file. `-q 30` filters out reads with mapping qualities <30 and `-Q 30` filters out bases with qualities <30.
+2. `bcftools call` calls the variants from the genotype likelihoods generated in the previous step. `-O z` will output a compressed VCF file, `-v` includes variant sites only, `-c` calls consensus genotypes, and `--ploidy 1` sets the ploidy status to haploid which is appropriate for mtDNA. 
+3. `rtg vcffilter` filters the variants called in the previous step. `-d 5` only includes variants with a depth ≥5, and `-q 30` only includes variants with a quality score ≥30.
+
+Afterwards, verify the filtered VCF file to ensure it looks correct:
+```
+zcat S1.filtered.variants.vcf.gz | egrep -v '##' | head -n 10
 ```
