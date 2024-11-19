@@ -20,7 +20,7 @@ mkdir 1_fastqc
 cd 1_fastqc
 ln -s ../raw_data/*.fastq .
 ```
-Write a script named fastqc.sh for running the `fastqc` program:
+Write a script named `fastqc.sh` for running the `fastqc` program:
 ```
 #!/bin/bash
 #SBATCH -J fastqc
@@ -39,7 +39,7 @@ fastqc *.fastq
 ```
 Then, run the script with `sbatch fastqc.sh`.
 
-In a new terminal, copy the resulting .html files to your personal computer for inspection:
+In a new terminal, copy the resulting `.html` files to your personal computer for inspection:
 ```
 scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/1_fastqc/\*html .
 ```
@@ -55,9 +55,9 @@ Create a conda environment for `AdapterRemoval v2` and install the program:
 ```
 conda create -n adapterremoval bioconda::adapterremoval
 ```
-Create a file with a list of sample names called samples.txt. 
+Create a file with a list of sample names (one per line) called `samples.txt`. 
 
-Write a script named adapterremoval.sh for running the trimming step:
+Write a script named `adapterremoval.sh` for running the trimming step:
 ```
 #!/bin/bash
 #SBATCH -J adapterremoval
@@ -91,8 +91,8 @@ AdapterRemoval \
 ```
 Then, run the script with `sbatch adapterremoval.sh`.
 
-# 3. Alignment with `bwa`
-Create a new directory and symbolically link all of the trimmed .fastq files (R1 and R2):
+# 3. Alignment to the Revised Cambridge Reference Sequence with `bwa`
+Create a new directory and symbolically link all of the trimmed `.fastq` files (R1 and R2):
 ```
 mkdir 3_bwa
 cd 3_bwa
@@ -118,8 +118,6 @@ Index the reference genome:
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 
 eval "$(conda shell.bash hook)"
 conda activate bwa
@@ -128,8 +126,22 @@ bwa index rCRS.fasta
 ```
 Run this with `sbatch bwaindex.sh`.
 
-Now we can run `bwa`! Create a script named bwa_align.sh:
+Now we can run `bwa`! Create a script named `bwa_align.sh`:
 ```
+#!/bin/bash
+#SBATCH -J bwa_align
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+
+eval "$(conda shell.bash hook)"
+conda activate bwa
 module load samtools
 
 OUTDIR=aligned
@@ -152,7 +164,7 @@ ${R2} \
 ```
 Run the script with `sbatch bwa_align.sh`.
 
-Change into the new `alinged` directory where your .bam files are stored. Now, we can extract stats from the .bam files using `samtools flagstat` and redirect that output to a new file. Create a script named bam_stats.sh:
+Change into the new `alinged` directory where your BAM files are stored. Now, we can extract stats from the BAM files using `samtools flagstat` and redirect that output to a new file. Create a script named `bam_stats.sh`:
 ```
 #!/bin/bash
 #SBATCH -J bam_stats
@@ -174,7 +186,7 @@ done
 ```
 Run the script with `sbatch bam_stats.sh`.
 
-Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named add_read_groups.sh:
+Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named `add_read_groups.sh`:
 ```
 #!/bin/bash
 #SBATCH -J add_read_groups
@@ -202,7 +214,7 @@ Run this with `sbatch add_read_groups.sh`. Make sure to run this separately for 
 
 # 4. Deduplication, Quality Filtering, and Merging Paired-End Reads with `samtools`
 
-Move out of the 3_bwa folder, create a new directory for this step, change into it, and symbolically link the .RG.bam files from the last step:
+Move out of the `3_bwa` folder, create a new directory for this step, change into it, and symbolically link the `.RG.bam` files from the last step:
 ```
 cd ../..
 mkdir 4_DedupFilterMerge
@@ -210,7 +222,7 @@ cd 4_DedupFilterMerge
 ln -s ../3_bwa/aligned/*.RG.bam .
 ```
 
-Create a script named dedup_filter_merge.sh to process the .bam files using `samtools`:
+Create a script named `dedup_filter_merge.sh` to process the BAM files using `samtools`:
 ```
 #!/bin/bash
 #SBATCH -J dedup_filter_merge
@@ -262,20 +274,20 @@ Run the script with `sbatch dedup_filter_merge.sh`.
 
 Here's an explanation of each step:
 1. `samtools sort -n` sorts the BAM file by query name which is required for `samtools fixmate` to work.
-2. `samtools fixmate` adds mate information (-m) to paired-end reads which is required before duplicate marking.
-3. `samtools sort` (without the -n flag) sorts the BAM file by coordinate (i.e., position in the reference genome) which is required for deduplication.
-4. `samtools markdup` marks and removes (-r) any duplicate reads.
-5. `samtools view` filters out unaligned reads (-F 4) and reads with a mapping quality less than 30 (-q 30) and generates a BAM output file (-b).
+2. `samtools fixmate` adds mate information (`-m`) to paired-end reads which is required before duplicate marking.
+3. `samtools sort` (without the `-n` flag) sorts the BAM file by coordinate (i.e., position in the reference genome) which is required for deduplication.
+4. `samtools markdup` marks and removes (`-r`) any duplicate reads.
+5. `samtools view` filters out unaligned reads (`-F 4`) and reads with a mapping quality less than 30 (`-q 30`) and generates a BAM output file (`-b`).
 6. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the output.
 7. `samtools merge` merges the filtered paired-end reads.
-8. `samtools index` indexes the final BAM file, generating a .bai file for downstream analyses.
+8. `samtools index` indexes the final BAM file, generating a `.bai` file for downstream analyses.
 
 After processing, check that the original read group information was retained:
 ```
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
 # 5. Assess Post-Mortem Damage Profiles and Rescale BAM Files with `mapdamage2`
-Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for `mapdamage2`, change into it, and symbolically link all necessary files (i.e., the .final.merged.bam files from the previous analysis and the reference sequence with index:
+Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for `mapdamage2`, change into it, and symbolically link all necessary files (i.e., the `.final.merged.bam` files from the previous analysis and the reference sequence with index):
 ```
 cd ..
 mkdir 5_mapdamage
@@ -283,12 +295,12 @@ cd 5_mapdamage
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
 ln -s ../3_bwa/rCRS* .
 ```
-Create a conda environment for `mapdamage2` and install the program:
+Install `mapdamage2` and create a conda environment for the program:
 ```
 conda install bioconda::mapdamage2
 conda create -n mapdamage bioconda::mapdamage2
 ```
-Write a script named mapdamage.sh:
+Write a script named `mapdamage.sh`:
 ```
 #!/bin/bash
 #SBATCH -J mapdamage
@@ -317,19 +329,19 @@ Run the script with `sbatch mapdamage.sh`.
 
 
 
-# 6. Calculate Mitogenome Coverage with `Qualimap`
-Move out of the `5_mapdamage` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
+# 6. Calculate Mitogenome Coverage with `qualimap`
+Move out of the `5_mapdamage` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.final.merged.bam` files from the previous analysis.
 ```
 cd ..
-mkdir 5_qualimap
-cd 5_qualimap
+mkdir 6_qualimap
+cd 6_qualimap
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
 ```
-Create a conda environment for `Qualimap` and install the program:
+Create a conda environment for `qualimap` and install the program:
 ```
 conda create -n qualimap bioconda::qualimap
 ```
-Write a script named qualimap.sh:
+Write a script named `qualimap.sh`:
 ```
 #!/bin/bash
 #SBATCH -J qualimap
@@ -354,14 +366,14 @@ qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "${SAMPL
 ```
 Then run the script with `sbatch qualimap.sh`.
 
-To look at the results .pdf files, `scp` them to your local computer.
+To look at the result files, `scp` them to your local computer.
 
 # 7. Generate Pileup and Call/Filter Variants
-Move out of the `5_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the .final.merged.bam and .final.merged.bam.bai files, as well as the reference sequence and index).
+Move out of the `6_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the `.final.merged.bam` and `.final.merged.bam.bai` files, as well as the reference sequence and index).
 ```
 cd ..
-mkdir 6_callvariants
-cd 6_callvariants
+mkdir 7_callvariants
+cd 7_callvariants
 ln -s ../4_DedupFilterMerge/*.final.merged.* .
 ln -s ../3_bwa/rCRS* .
 ```
@@ -370,7 +382,7 @@ Create a conda environment for `rtg-tools` and install the program:
 conda create -n rtg bioconda::rtg-tools
 ```
 
-Write a script called pileup_variants.sh:
+Write a script called `pileup_variants.sh`:
 ```
 #!/bin/bash
 #SBATCH -J pileup_variants
