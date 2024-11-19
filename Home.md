@@ -285,10 +285,34 @@ ln -s ../3_bwa/rCRS* .
 ```
 Create a conda environment for `mapdamage2` and install the program:
 ```
+conda install bioconda::mapdamage2
 conda create -n mapdamage bioconda::mapdamage2
 ```
+Write a script named mapdamage.sh:
+```
+#!/bin/bash
+#SBATCH -J mapdamage
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=mapdamage_%A_%a.err
 
+eval "$(conda shell.bash hook)"
+conda activate mapdamage
 
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+...
+
+```
+Run the script with `sbatch mapdamage.sh`.
 
 
 
