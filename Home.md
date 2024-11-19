@@ -413,6 +413,33 @@ done
 ```
 Run the script with `sbatch pmdtoolsthreshold.sh`.
 
+Finally, we can extract counts from the threshold outputs. Write a script named `thresholdcounts.sh`:
+```
+#!/bin/bash
+#SBATCH -J thresholdcounts
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=thresholdcounts_%A_%a.err
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+
+for THRESHOLD in 0 3; do
+OUTPUT="${SAMPLE}.PMD.threshold${THRESHOLD}.txt"
+TOTAL_READS=$(grep "Total reads processed" ${OUTPUT} | awk '{print $4}')
+DAMAGED_READS=$(grep "Reads passing PMD filter" ${OUTPUT} | awk '{print $5}')
+PERCENTAGE=$(echo "scale=2; (${DAMAGED_READS}/${TOTAL_READS})*100 | bc)
+
+echo -e "${SAMPLE}\tThreshold ${THRESHOLD}\tDamaged Reads: ${DAMAGED_READS}\tTotal Reads: ${TOTAL_READS}\tPercentage: ${PERCENTAGE}%" >> ${SAMPLE}.PMD.summary.txt
+done
+```
+
 # 7. Calculate Mitogenome Coverage with `qualimap`
 Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `mapdamage2` analysis.
 ```
