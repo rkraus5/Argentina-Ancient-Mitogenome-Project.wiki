@@ -274,7 +274,26 @@ After processing, check that the original read group information was retained:
 ```
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
-# 5. Calculate Mitogenome Coverage with `Qualimap`
+# 5. Assess Post-Mortem Damage Profiles and Rescale BAM Files with `mapdamage2`
+Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for `mapdamage2`, change into it, and symbolically link all necessary files (i.e., the .final.merged.bam files from the previous analysis and the reference sequence with index:
+```
+cd ..
+mkdir 5_mapdamage
+cd 5_mapdamage
+ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+ln -s ../3_bwa/rCRS* .
+```
+Create a conda environment for `mapdamage2` and install the program:
+```
+conda create -n mapdamage bioconda::mapdamage2
+```
+
+
+
+
+
+
+Calculate Mitogenome Coverage with `Qualimap`
 Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
 ```
 cd ..
