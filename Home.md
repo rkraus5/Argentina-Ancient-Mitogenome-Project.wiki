@@ -293,8 +293,8 @@ conda create -n mapdamage bioconda::mapdamage2
 
 
 
-Calculate Mitogenome Coverage with `Qualimap`
-Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
+# 6. Calculate Mitogenome Coverage with `Qualimap`
+Move out of the `5_mapdamage` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the .final.merged.bam files from the previous analysis.
 ```
 cd ..
 mkdir 5_qualimap
@@ -332,7 +332,7 @@ Then run the script with `sbatch qualimap.sh`.
 
 To look at the results .pdf files, `scp` them to your local computer.
 
-# 6. Generate Pileup and Call/Filter Variants
+# 7. Generate Pileup and Call/Filter Variants
 Move out of the `5_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the .final.merged.bam and .final.merged.bam.bai files, as well as the reference sequence and index).
 ```
 cd ..
