@@ -327,13 +327,13 @@ mapDamage -i ${INPUT_BAM} -r rCRS.fasta --rescale
 ```
 Run the script with `sbatch mapdamage.sh`.
 
-After the job is complete, move all of the .rescaled.bam files from within the sample-specific results directories into the 5_mapdamage directory for easier access in downstream steps. For example:
+After the job is complete, move all of the .rescaled.bam files from within the sample-specific results directories into the `5_mapdamage` directory for easier access in downstream steps. For example:
 ```
 mv results_S1.final.merged/*bam .
 ```
 
 # 6. Assess CpD Damage Patterns with `PMDtools`
-In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess CpD-specific damage patterns (i.e., cytosine deamination, or C-to-T substitutions). 
+In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess CpG-specific damage patterns (i.e., cytosine deamination, or C-to-T substitutions). 
 
 Move out of the `5_mapdamage` folder, create a new directory for `PMDtools`, change into it, and symbolically link all of the `.final.merged.bam` files.
 ```
@@ -366,7 +366,7 @@ First, to plot deamination-derived damage patterns, write a script named `pmdtoo
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
-#SBATCH --error=pmdtools_%A_%a.err
+#SBATCH --error=pmdtoolsplat_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate pmdtools
@@ -376,11 +376,11 @@ module load R/4.2.0
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM="${SAMPLE}.final.merged.bam"
 
-samtools view ${INPUT_BAM} | pmdtools --platypus --requirebaseq 30 > ${SAMPLE}.PMD.txt
+samtools view ${INPUT_BAM} | pmdtools --platypus --requirebaseq 30 > PMD_temp.txt
 
 R CMD BATCH plotPMD.v2.R
 
-cp PMD_plot.frag.pdf ${SAMPLE}.PMD.plot.pdf
+cp PMD_plot.frag.pdf PMD.plot.${SAMPLE}.pdf
 ```
 Run the script with `sbatch pmdtoolsplat.sh`.
 
@@ -419,7 +419,7 @@ Move out of the `6_pmdtools` analysis folder, create a new directory for calcula
 cd ..
 mkdir 7_qualimap
 cd 7_qualimap
-ln -s ../4_DedupFilterMerge/*.final.merged.bam .
+ln -s ../5_mapdamage/*.rescaled.bam .
 ```
 Create a conda environment for `qualimap` and install the program:
 ```
@@ -453,14 +453,37 @@ Then run the script with `sbatch qualimap.sh`.
 To look at the result files, `scp` them to your local computer.
 
 # 8. Generate Pileup and Call/Filter Variants
-Move out of the `6_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the `.final.merged.bam` and `.final.merged.bam.bai` files, as well as the reference sequence and index).
+Move out of the `7_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the `.rescaled.bam` files as well as the reference sequence and index).
 ```
 cd ..
-mkdir 7_callvariants
-cd 7_callvariants
-ln -s ../4_DedupFilterMerge/*.final.merged.* .
+mkdir 8_callvariants
+cd 8_callvariants
+ln -s ../5_mapdamage/*.rescaled.bam .
 ln -s ../3_bwa/rCRS* .
 ```
+We first need to index the `.rescaled.bam` files. Create a script called `indexrescaled.sh`:
+```
+#!/bin/bash
+#SBATCH -J indexrescaled
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=indexrescaled_%A_%a.err
+
+module load samtools/1.16.1-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.rescaled.bam"
+
+samtools index ${INPUT_BAM}
+```
+
 Create a conda environment for `rtg-tools` and install the program:
 ```
 conda create -n rtg bioconda::rtg-tools
