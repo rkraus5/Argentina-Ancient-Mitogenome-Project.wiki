@@ -531,3 +531,57 @@ Afterwards, verify the filtered VCF file to ensure it looks correct:
 ```
 zcat S1.filtered.variants.vcf.gz | egrep -v '##' | head -n 10
 ```
+# 9. Make Mitogenome Consensus Sequences
+In this step, we will be using the filtered variants to generate consensus sequences for each sample.
+
+Move out of the `8_callvariants` directory, create a new directory, change into it, and copy over the required files.
+```
+cd ..
+mkdir 9_consensus
+cd 9_consensus
+cp ../8_callvariants/*.filtered.variants.vcf.gz .
+ln -s ../3_bwa/rCRS* .
+```
+First, unzip all of the `.filtered.variants.vcf.gz` files:
+```
+gunzip *.filtered.variants.vcf.gz
+```
+Create a conda environment for `htslib`, which contains the programs `bgzip` and `tabix`:
+```
+conda create -n htslib bioconda::htslib
+```
+Write a script called `consensus.sh`:
+```
+#!/bin/bash
+#SBATCH -J consensus
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=consensus_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate htslib
+module load bcftools/1.16-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_VCF=${SAMPLE}.filtered.variants.vcf
+
+bcftools norm -f rCRS.fasta ${INPUT_VCF} -Ob -o ${SAMPLE}.norm.bcf
+
+bcftools view --types snps ${SAMPLE}.norm.bcf -Oz -o ${SAMPLE}.norm.filtered.vcf.gz
+
+zcat ${SAMPLE}.norm.filtered.vcf.gz | bgzip -c > ${SAMPLE}.norm.filtered.fix.vcf.gz && tabix ${SAMPLE}.norm.filtered.fix.vcf.gz
+
+cat rCRS.fasta | bcftools consensus ${SAMPLE}.norm.filtered.fix.vcf.gz > ${SAMPLE}.mtDNAconsensus.fa
+```
+Here's a description of each step:
+1. `bcftools norm` normalizes the indels from the `.filtered.variants.vcf` with respect to the reference genome and generates a normalized BCF file.
+2. `bcftools view --types snps` extracts only the single nucleotide polymorphisms (SNPs) from the normalized BCF file and generates a `.vcf.gz` file.
+3. `zcat` decompresses the `.vcf.gz` file, which is then recompressed by `bgzip` to ensure proper formatting and then saved with the new `.fix.vcf.gz` extension. `tabix` then creates an index file (`.tbi`) for the compressed VCF.
+4. `bcftools consensus` then applies the variants to the reference sequence to create a consensus sequence.
