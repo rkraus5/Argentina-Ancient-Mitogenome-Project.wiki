@@ -625,3 +625,5 @@ INPUT_VCF=${SAMPLE}.filtered.variants.vcf
 
 haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage 1
 ```
+The `--lineage 1` parameter creates a graph of the input samples with the genotypes.
+Create
