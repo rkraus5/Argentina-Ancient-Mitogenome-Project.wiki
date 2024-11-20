@@ -532,7 +532,7 @@ Afterwards, verify the filtered VCF file to ensure it looks correct:
 zcat S1.filtered.variants.vcf.gz | egrep -v '##' | head -n 10
 ```
 # 9. Make Mitogenome Consensus Sequences
-In this step, we will be using the filtered variants to generate consensus sequences for each sample.
+In this step, we will be using the filtered variants to generate mtDNA consensus sequences for each sample.
 
 Move out of the `8_callvariants` directory, create a new directory, change into it, and copy over the required files.
 ```
@@ -585,3 +585,43 @@ Here's a description of each step:
 2. `bcftools view --types snps` extracts only the single nucleotide polymorphisms (SNPs) from the normalized BCF file and generates a `.vcf.gz` file.
 3. `zcat` decompresses the `.vcf.gz` file, which is then recompressed by `bgzip` to ensure proper formatting and then saved with the new `.fix.vcf.gz` extension. `tabix` then creates an index file (`.tbi`) for the compressed VCF.
 4. `bcftools consensus` then applies the variants to the reference sequence to create a consensus sequence.
+
+# 10. Call mtDNA Haplogroup with `haplogrep`
+Move out of the `9_consensus` directory, create a new directory, change into it, and copy over the `.filtered.variants.vcf.gz` files.
+```
+cd ..
+mkdir 10_haplogrep
+cd 10_haplogrep
+cp ../8_callvariants/*.filtered.variants.vcf.gz .
+```
+Unzip all of the `.filtered.variants.vcf.gz` files:
+```
+gunzip *.filtered.variants.vcf.gz
+```
+Create a conda environment and install `haplogrep`:
+```
+conda create -n haplogrep bioconda::haplogrep
+```
+Write a script named `haplogrep.sh`:
+```
+#!/bin/bash
+#SBATCH -J haplogrep
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=haplogrep_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate haplogrep
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_VCF=${SAMPLE}.filtered.variants.vcf
+
+haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage
+```
