@@ -623,5 +623,5 @@ conda activate haplogrep
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_VCF=${SAMPLE}.filtered.variants.vcf
 
-haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage
+haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage 1
 ```
