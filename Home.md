@@ -413,33 +413,6 @@ done
 ```
 Run the script with `sbatch pmdtoolsthreshold.sh`.
 
-Finally, we can extract counts from the threshold outputs. Write a script named `thresholdcounts.sh`:
-```
-#!/bin/bash
-#SBATCH -J thresholdcounts
-#SBATCH -A ISAAC-UTK0329
-#SBATCH --nodes=1
-#SBATCH --cpus-per-task=8
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
-#SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=thresholdcounts_%A_%a.err
-
-SAMPLE="S${SLURM_ARRAY_TASK_ID}"
-
-for THRESHOLD in 0 3; do
-OUTPUT="${SAMPLE}.PMD.threshold${THRESHOLD}.txt"
-TOTAL_READS=$(grep "Total reads processed" ${OUTPUT} | awk '{print $4}')
-DAMAGED_READS=$(grep "Reads passing PMD filter" ${OUTPUT} | awk '{print $5}')
-PERCENTAGE=$(echo "scale=2; (${DAMAGED_READS}/${TOTAL_READS})*100 | bc)
-
-echo -e "${SAMPLE}\tThreshold ${THRESHOLD}\tDamaged Reads: ${DAMAGED_READS}\tTotal Reads: ${TOTAL_READS}\tPercentage: ${PERCENTAGE}%" >> ${SAMPLE}.PMD.summary.txt
-done
-```
-
 # 7. Calculate Mitogenome Coverage with `qualimap`
 Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `mapdamage2` analysis.
 ```
@@ -467,11 +440,13 @@ Write a script named `qualimap.sh`:
 #SBATCH --mail-type=ALL
 #SBATCH --error=qualimap_%A_%a.err
 
+export JAVA_TOOL_OPTIONS="-Djava.awt.headless=true"
+
 eval "$(conda shell.bash hook)"
 conda activate qualimap
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
-INPUT_BAM="${SAMPLE}.final.merged.bam"
+INPUT_BAM="${SAMPLE}.final.merged.rescaled.bam"
 
 qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "${SAMPLE}.report.pdf"
 ```
@@ -506,7 +481,7 @@ We first need to index the `.rescaled.bam` files. Create a script called `indexr
 module load samtools/1.16.1-gcc
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
-INPUT_BAM="${SAMPLE}.rescaled.bam"
+INPUT_BAM="${SAMPLE}.final.merged.rescaled.bam"
 
 samtools index ${INPUT_BAM}
 ```
@@ -536,7 +511,7 @@ conda activate rtg
 module load bcftools/1.16-gcc
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
-INPUT_BAM="${SAMPLE}.final.merged.bam"
+INPUT_BAM="${SAMPLE}.final.merged.rescaled.bam"
 VARIANTS_BCF="${SAMPLE}.variants.bcf"
 VARIANTS_VCF="${SAMPLE}.variants.vcf.gz"
 FILTERED_VCF="${SAMPLE}.filtered.variants.vcf.gz"
