@@ -641,9 +641,9 @@ scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCore
 ```
 
 # 11. Estimating Modern mtDNA Contamination with `contamMix`
-The last step in this pipeline is to estimate the percentage of modern mtDNA contamination in the ancient samples using `contamMix`.
+The last step is estimating the percentage of modern mtDNA contamination in the ancient samples using `contamMix`.
 
-Move out of the `10_haplogrep` folder, create a new directory for this analysis, change into it, and copy all of the required files for running this analysis (i.e., the `.rescaled.bam` files, the rCRS reference seuqnce and index, and the comparative sequences to check contamination against).
+Move out of the `10_haplogrep` folder, create a new directory for this analysis, change into it, and copy all of the required files for running this analysis (i.e., the `.rescaled.bam` files, the rCRS reference sequence and index, and the comparative sequences to check contamination against).
 ```
 cd ..
 mkdir 11_contammix
@@ -653,3 +653,49 @@ cp ../ref_seq/rCRS.fasta .
 cp ../ref_seq/rCRS.fasta.fai .
 cp ../ref_seq/mt311.fa .
 ```
+First, we must create MIA (Mapping Iterative Assembler) consensus sequences for each sample and align the consensus with the contaminating sequences. Create a conda environment and install `mapping-iterative-assembler`:
+```
+conda create -n mia bioconda::mapping-iterative-assembler
+```
+Write a script for this step called `MIAconsensus_align.sh`:
+```
+#!/bin/bash
+#SBATCH -J MIAconsensus_align
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=8
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=MIAconsensus_align_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate mia
+module load gcc/10.2.0
+module load bedtools2/2.30.0
+module load mafft/7.481-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM=${SAMPLE}.final.merged.rescaled.bam
+
+bedtools bamtofastq -i ${INPUT_BAM} -fq ${SAMPLE}.rescaled.fastq
+mia -r rCRS.fasta -f ${SAMPLE}.rescaled.fastq -c -C -U -i -F -k 14 -m ${SAMPLE}.rescaled.fastq.maln
+ma -M ${SAMPLE}.rescaled.fastq.maln? -f 5 -I ${INPUT_BAM} > ${SAMPLE}.mia.consensus.fasta
+
+```
+Here's an explanation of each step:
+1. `bedtools bamtofastq` converts the `.final.rescaled.bam` file to FASTQ format.
+2. `mia` generates a consensus sequence from the FASTQ file. Here are the options:
+*`-c`
+*`-C`
+*
+Then, 
+
+```
+conda create -n contammix bioconda::contammix
+```
+module load bwa/0.7.17
+module load samtools/1.16.1-gcc
