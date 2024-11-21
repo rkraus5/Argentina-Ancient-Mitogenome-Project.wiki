@@ -625,5 +625,31 @@ INPUT_VCF=${SAMPLE}.filtered.variants.vcf
 
 haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage 1
 ```
-The `--lineage 1` parameter creates a graph of the input samples with the genotypes.
-Create
+The `--lineage 1` parameter creates a graph of the input samples with genotypes as a DOT file. To convert this to a PDF, we will use `graphviz`.
+Create a new conda environment and install `graphviz`:
+```
+conda create -n graphviz conda-forge::graphviz
+conda activate graphviz
+```
+Then, convert each DOT file to a PDF. For example:
+```
+dot S1.haplogroup.dot -Tpdf > S1.haplogroup.graph.pdf
+```
+You can then secure copy the PDF files to your personal computer:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/10_haplogrep/\*pdf .
+```
+
+# 11. Estimating Modern mtDNA Contamination with `contamMix`
+The last step in this pipeline is to estimate the percentage of modern mtDNA contamination in the ancient samples using `contamMix`.
+
+Move out of the `10_haplogrep` folder, create a new directory for this analysis, change into it, and copy all of the required files for running this analysis (i.e., the `.rescaled.bam` files, the rCRS reference seuqnce and index, and the comparative sequences to check contamination against).
+```
+cd ..
+mkdir 11_contammix
+cd 11_contammix
+cp ../5_mapdamage/*.rescaled.bam .
+cp ../ref_seq/rCRS.fasta .
+cp ../ref_seq/rCRS.fasta.fai .
+cp ../ref_seq/mt311.fa .
+```
