@@ -653,49 +653,136 @@ cp ../ref_seq/rCRS.fasta .
 cp ../ref_seq/rCRS.fasta.fai .
 cp ../ref_seq/mt311.fa .
 ```
-First, we must create MIA (Mapping Iterative Assembler) consensus sequences for each sample and align the consensus with the contaminating sequences. Create a conda environment and install `mapping-iterative-assembler`:
+First, we must create MIA (Mapping Iterative Assembler) consensus sequences for each sample. 
+Create a conda environment and install `mapping-iterative-assembler`:
 ```
 conda create -n mia bioconda::mapping-iterative-assembler
 ```
-Write a script for this step called `MIAconsensus_align.sh`:
+Write a script for this step called `1_MIAconsensus.sh`:
 ```
 #!/bin/bash
-#SBATCH -J MIAconsensus_align
+#SBATCH -J 1_MIAconsensus
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=1
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
-#SBATCH --error=MIAconsensus_align_%A_%a.err
+#SBATCH --error=1_MIAconsensus_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate mia
 module load gcc/10.2.0
 module load bedtools2/2.30.0
-module load mafft/7.481-gcc
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM=${SAMPLE}.final.merged.rescaled.bam
 
 bedtools bamtofastq -i ${INPUT_BAM} -fq ${SAMPLE}.rescaled.fastq
 mia -r rCRS.fasta -f ${SAMPLE}.rescaled.fastq -c -C -U -i -F -k 14 -m ${SAMPLE}.rescaled.fastq.maln
-ma -M ${SAMPLE}.rescaled.fastq.maln? -f 5 -I ${INPUT_BAM} > ${SAMPLE}.mia.consensus.fasta
-
+ma -M ${SAMPLE}.rescaled.fastq.maln.* -f 5 -I ${INPUT_BAM} > ${SAMPLE}.mia.consensus.fasta
 ```
+Run the script with `sbatch 1_MIAconsensus.sh`.
 Here's an explanation of each step:
 1. `bedtools bamtofastq` converts the `.final.rescaled.bam` file to FASTQ format.
 2. `mia` generates a consensus sequence from the FASTQ file. Here are the options:
-*`-c`
-*`-C`
-*
-Then, 
+     * `-r` is the reference sequence and `-f` is the FASTA file to align.
+     * `-c` means that the reference/assembly is circular.
+     * `-C` collapses sequences with the same start, end, and strand infor into a single sequence.
+     * `-U` keeps repeat sequences in the fasta file based on the sum of q-scores.
+     * `-i` iterates the assembly until convergence.
+     * `-F` outputs only the final assembly, not each iteration.
+     * `-k 14` uses a kmer filter with a length of 14.
+     * `-m` specifies the name for the maln output file.
+3. `ma` creates a consensus FASTA based on the `.maln` input files. `-M` is the maln input, `-f 5` generates a FASTA format output of the assembled sequence only, and `-I` specifies the ID to assign to the assembly sequence.
 
+Then, we will combine and align the consensus sequences with the contaminating sequences for each sample. Write a script called `2_align_contam.sh`:
+```
+#!/bin/bash
+#SBATCH -J 2_align_contam
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=4G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=2_align_contam_%A_%a.err
+
+module load mafft/7.481-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+
+cat ${SAMPLE}.mia.consensus.fasta mt311.fa > ${SAMPLE}.mt311.fasta
+mafft --auto ${SAMPLE}.mt311.fasta > ${SAMPLE}.mt311.MAFFT.fasta
+``` 
+In this step, `cat` combines the sample consensus sequence with the modern contaminating sequences (mt311.fa), and then `mafft --auto` is used to align the multiple sequences in the resulting file.
+
+We will then remap reads to the consensus sequences for each sample, which improves accuracy for contamination detection. Write a script called `3_remap_consensus.sh`
+```
+#!/bin/bash
+#SBATCH -J 3_remap_consensus
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=3_remap_consensus_%A_%a.err
+
+module load bwa/0.7.17
+module load samtools/1.16.1-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+
+bwa index ${SAMPLE}.mia.consensus.fasta
+bwa aln -l 1000 -n 0.01 ${SAMPLE}.mia.consensus.fasta ${SAMPLE}.rescaled.fastq > ${SAMPLE}.remapped.sai
+bwa samse ${SAMPLE}.mia.consensus.fasta ${SAMPLE}.remapped.sai ${SAMPLE}.rescaled.fastq > ${SAMPLE}.remapped.sam
+samtools faidx ${SAMPLE}.mia.consensus.fasta
+samtools view -bSh ${SAMPLE}.remapped.sam > ${SAMPLE}.remapped.bam
+```
+Run the script with `sbatch 3_remap_consensus.sh`.
+Here's a description of each step:
+1. `bwa index` indexes the consensus FASTA files so that it can be used as a reference sequence in subsequent steps.
+2. `bwa aln` aligns the FASTQ reads (converted from the .final.rescaled.bam file) to the reference consensus sequence we generated. `-l 1000' sets the seed length to 1000, which effectively disables seeding and improves alingment accuracy for ancient DNA by allowing mismatches. `-n 0.01` sets the maximum mismatch rate to 1% of the read length. 
+3. `bwa samse` converts the resulting `.sai` file from the previous step to SAM format.
+4. `samtools faidx` creates a `.fai` index file for the consensus FASTA.
+5. `samtools view` converts the SAM file from Step 3 to a BAM file for downstream use. `-bSh` indicates that the input is in SAM format and the output should be in BAM format with the header included.
+
+Now we can finally run `contamMix`. First, create a conda environment for the program and install it with:
 ```
 conda create -n contammix bioconda::contammix
 ```
-module load bwa/0.7.17
-module load samtools/1.16.1-gcc
+Then write a script called `4_contammix.sh`:
+```
+#!/bin/bash
+#SBATCH -J 3_remap_consensus
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=1
+#SBATCH --mem=4G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=3_remap_consensus_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate contammix
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+
+contammix --samFn ${SAMPLE}.remapped.bam --malnFn ${SAMPLE}.mt311.MAFFT.fasta --figure ${SAMPLE}.contammix_fig --tabOutput
+```
