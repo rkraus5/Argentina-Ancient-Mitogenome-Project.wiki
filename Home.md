@@ -706,7 +706,7 @@ Then, we will combine and align the consensus sequences with the contaminating s
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=4
-#SBATCH --mem=4G
+#SBATCH --mem=16G
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
@@ -731,7 +731,7 @@ We will then remap reads to the consensus sequences for each sample, which impro
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=4G
+#SBATCH --mem=10G
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
@@ -766,18 +766,18 @@ conda create -n contammix bioconda::contammix
 Then write a script called `4_contammix.sh`:
 ```
 #!/bin/bash
-#SBATCH -J 3_remap_consensus
+#SBATCH -J 4_contammix
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=4G
+#SBATCH --mem=16G
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
-#SBATCH --error=3_remap_consensus_%A_%a.err
+#SBATCH --error=4_contammix_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate contammix
@@ -786,3 +786,4 @@ SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 
 contammix --samFn ${SAMPLE}.remapped.bam --malnFn ${SAMPLE}.mt311.MAFFT.fasta --figure ${SAMPLE}.contammix_fig --tabOutput
 ```
+Run the script with `sbatch 4_contammix.sh`.
