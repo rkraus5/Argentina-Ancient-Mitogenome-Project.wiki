@@ -333,7 +333,7 @@ mv results_S1.final.merged/*bam .
 ```
 
 # 6. Assess CpD Damage Patterns with `PMDtools`
-In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess CpG-specific damage patterns (i.e., cytosine deamination, or C-to-T substitutions). 
+In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess cytosine deamination damage patterns. 
 
 Move out of the `5_mapdamage` folder, create a new directory for `PMDtools`, change into it, and symbolically link all of the `.final.merged.bam` files.
 ```
@@ -346,6 +346,11 @@ Create a conda environment for `PMDtools` and install the program:
 ```
 conda create -n pmdtools bioconda::pmdtools
 ```
+We will also be using two R scripts to plot the results. Download these from the following locations to your personal computer. Then, use `scp` to copy them to the `6_pmdtools` directory.
+```
+https://github.com/pontussk/PMDtools/blob/master/plotPMD.v2.R
+https://github.com/mnievesc/Ancient_mtDNA_Pipeline/blob/master/pmd_hist_v3.R
+```
 
 `PMDtools` requires that the BAM/SAM files have the MD field present. To check if the MD tag exists, do:
 ```
@@ -353,65 +358,100 @@ samtools view S1.final.merged.bam | head
 ```
 Make sure that you see a `MD:Z:<value>` tag within the optional fields at the end of each line. If not, you can use the `samtools calmd` tool to add the MD field to the file. 
 
-First, to plot deamination-derived damage patterns, write a script named `pmdtoolsplat.sh`:
+First we will produce distributions of PMD scores and plot them in a histogram. Write a script called `1_pmdscoredist.sh`:
 ```
 #!/bin/bash
-#SBATCH -J pmdtoolsplat
+#SBATCH -J 1_pmdscoredist
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=8
+#SBATCH --cpus-per-task=4
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
-#SBATCH --error=pmdtoolsplat_%A_%a.err
+#SBATCH --error=1_pmdscoredist_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate pmdtools
 module load samtools/1.16.1-gcc
-module load R/4.2.0
 
 SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+samtools view ${INPUT_BAM} | pmdtools -p > ${SAMPLE}.pmdscores.txt
+Rscript pmd_hist_v3.R ${SAMPLE}
+```
+Run the script with `sbatch 1_pmdscoredist.sh`. Once complete, `scp` the resulting PDF files to your local computer for inspection.
+
+Next, we will run `pmdtools` at damage thresholds of 0 and 3. Write a script called `2_thresholds.sh`:
+```
+#!/bin/bash
+#SBATCH -J 2_thresholds
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=10G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --array=1-8
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=2_thresholds_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate pmdtools
+module load samtools/1.16.1-gcc
+
+SAMPLE="S${SLURM_ARRAY_TASK_ID}"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+samtools view -h ${INPUT_BAM} | pmdtools --threshold 0 --header --stats 2> ${SAMPLE}.pmd0.out | samtools view -Sb - > ${SAMPLE}.pmd0.bam
+
+samtools view -h ${INPUT_BAM} | pmdtools --threshold 3 --header --stats 2> ${SAMPLE}.pmd3.out | samtools view -Sb - > ${SAMPLE}.pmd3.bam
+```
+Run the script with `sbatch 2_thresholds.sh`.
+
+Lastly, we will generate deamination plots for each sample. For this step, the R script used to generate the deamination plots requires an input text file named `PMD_temp.txt`. If all samples are processed in parallel with an array, each task will create and write to `PMD_temp.txt` which could result in the file being overwritten. Therefore, we will use a for loop to process the samples one at a time and remove the `PMD_temp.txt` after each sample.
+
+Write a script called `3_deaminationplot.sh`:
+```
+#!/bin/bash
+#SBATCH -J 3_deaminationplot
+#SBATCH -A ISAAC-UTK0329
+#SBATCH --nodes=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=10G
+#SBATCH -p short
+#SBATCH -q short
+#SBATCH -t 03:00:00
+#SBATCH --mail-user=rkraus5@vols.utk.edu
+#SBATCH --mail-type=ALL
+#SBATCH --error=3_deaminationplot_%A_%a.err
+
+eval "$(conda shell.bash hook)"
+conda activate pmdtools
+module load samtools/1.16.1-gcc
+
+for i in {1..8}; do
+SAMPLE="S$i"
+INPUT_BAM="${SAMPLE}.final.merged.bam"
+
+echo "Processing ${SAMPLE} deamination plot"
 
 samtools view ${INPUT_BAM} | pmdtools --platypus --requirebaseq 30 > PMD_temp.txt
+Rscript plotPMD.v2.R
+mv PMD_plot.frag.pdf ${SAMPLE}.deamplot.pdf
+rm PMD_temp.txt
 
-R CMD BATCH plotPMD.v2.R
+echo "Deamination plot completed for ${SAMPLE}"
 
-cp PMD_plot.frag.pdf PMD.plot.${SAMPLE}.pdf
-```
-Run the script with `sbatch pmdtoolsplat.sh`.
-
-Then, to calculate statistics at different damage thresholds, write a script called `pmdtoolsthreshold.sh`
-```
-#!/bin/bash
-#SBATCH -J pmdtoolsthreshold
-#SBATCH -A ISAAC-UTK0329
-#SBATCH --nodes=1
-#SBATCH --cpus-per-task=8
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
-#SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=pmdtoolsthreshold_%A_%a.err
-
-eval "$(conda shell.bash hook)"
-conda activate pmdtools
-module load samtools/1.16.1-gcc
-
-SAMPLE="S${SLURM_ARRAY_TASK_ID}"
-INPUT_BAM="${SAMPLE}.final.merged.bam"
-
-for THRESHOLD in 0 3; do
-OUTPUT="${SAMPLE}.PMD.threshold${THRESHOLD}.txt"
-samtools view ${INPUT_BAM} | pmdtools --platypus --threshold ${THRESHOLD} > ${OUTPUT}
 done
+
+echo "All samples processed"
 ```
-Run the script with `sbatch pmdtoolsthreshold.sh`.
 
 # 7. Calculate Mitogenome Coverage with `qualimap`
 Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `mapdamage2` analysis.
@@ -770,10 +810,10 @@ Then write a script called `4_contammix.sh`:
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=16G
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
+#SBATCH --mem=32G
+#SBATCH -p campus
+#SBATCH -q campus
+#SBATCH -t 24:00:00
 #SBATCH --array=1-8
 #SBATCH --mail-user=rkraus5@vols.utk.edu
 #SBATCH --mail-type=ALL
