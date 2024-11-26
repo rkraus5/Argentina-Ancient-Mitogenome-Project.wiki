@@ -10,6 +10,8 @@ Location of raw data and analysis steps:
 ```
 
 # 1. Quality Control with `FastQC`
+This step uses `FastQC` to check the quality of raw sequencing reads.
+
 Unzip all of the `fastq.gz` files:
 ```
 gunzip *gz
@@ -30,21 +32,21 @@ Write a script named `fastqc.sh` for running the `fastqc` program:
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 00:30:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 
 module load fastqc
 
 fastqc *.fastq
 ```
-Then, run the script with `sbatch fastqc.sh`.
+Run the script with `sbatch fastqc.sh`.
 
-In a new terminal, copy the resulting `.html` files to your personal computer for inspection:
+In a local terminal, copy the resulting `.html` files to your personal computer for inspection:
 ```
 scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/1_fastqc/\*html .
 ```
 
 # 2. Trimming with `AdapterRemoval v2`
+This step uses `AdapterRemoval v2` to trim adapters, ultra-short fragments (<30 bp), and low-quality bases (Q<30).
+
 Create a new directory and symbolically link all of the raw data:
 ```
 mkdir 2_adapterremoval
@@ -68,9 +70,6 @@ Write a script named `adapterremoval.sh` for running the trimming step:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=adapter_removal_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate adapterremoval
@@ -89,9 +88,13 @@ AdapterRemoval \
 --output2 ${SAMPLE}_trimmed_R2.fastq \
 --singleton ${SAMPLE}_singleton.fastq
 ```
-Then, run the script with `sbatch adapterremoval.sh`.
+Run the script with `sbatch adapterremoval.sh`.
+
+Afterwards, re-run `FastQC` on the trimmed `.fastq` files to check the quality and see how many sequences were removed.
 
 # 3. Alignment to the Revised Cambridge Reference Sequence with `bwa`
+This step uses `bwa mem` to align the trimmed forward and reverse reads to the Revised Cambridge Reference Sequence.
+
 Create a new directory and symbolically link all of the trimmed `.fastq` files (R1 and R2):
 ```
 mkdir 3_bwa
@@ -103,6 +106,7 @@ Download the reference genome from NCBI using their Entrez Direct tool:
 conda create -n entrezdirect bioconda::entrez-direct
 conda active entrezdirect
 efetch -db nucleotide -id NC_012920.1 -format fasta > rCRS.fasta
+conda deactivate
 ```
 Create a conda environment for `bwa` and install the program:
 ```
@@ -137,8 +141,6 @@ Now we can run `bwa`! Create a script named `bwa_align.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 
 eval "$(conda shell.bash hook)"
 conda activate bwa
@@ -164,7 +166,7 @@ ${R2} \
 ```
 Run the script with `sbatch bwa_align.sh`.
 
-Change into the new `alinged` directory where your BAM files are stored. Now, we can extract stats from the BAM files using `samtools flagstat` and redirect that output to a new file. Create a script named `bam_stats.sh`:
+Change into the new `aligned` directory where your BAM files are stored. Now, we can extract stats from the BAM files using `samtools flagstat` and redirect that output to a new file. Create a script named `bam_stats.sh`:
 ```
 #!/bin/bash
 #SBATCH -J bam_stats
@@ -174,8 +176,6 @@ Change into the new `alinged` directory where your BAM files are stored. Now, we
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 
 module load samtools
 
@@ -186,7 +186,7 @@ done
 ```
 Run the script with `sbatch bam_stats.sh`.
 
-Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a script named `add_read_groups.sh`:
+Finally, we need to add read group information to our alignment files with GATK's `AddOrReplaceReadGroups` tool. Write a base script named `add_read_groups.sh`:
 ```
 #!/bin/bash
 #SBATCH -J add_read_groups
@@ -196,8 +196,6 @@ Finally, we need to add read group information to our alignment files with GATK'
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 
 module load gatk
 
@@ -210,13 +208,13 @@ AddOrReplaceReadGroups \
 --RGPL ILLUMINA \
 --RGPU VL00838.5.AAG73HLM5.1.ATCACG
 ```
-Run this with `sbatch add_read_groups.sh`. Make sure to run this separately for each sample with the correct read group information. 
+Run this with `sbatch add_read_groups.sh`. Modify this script to include the correct read group information and run it separately for each sample. 
 
 # 4. Deduplication, Quality Filtering, and Merging Paired-End Reads with `samtools`
+This step will use various `samtools` commands to mark and remove duplicate reads, filter out unaligned reads and those with mapping qualities <30, and then merge paired-end data.
 
 Move out of the `3_bwa` folder, create a new directory for this step, change into it, and symbolically link the `.RG.bam` files from the last step:
 ```
-cd ../..
 mkdir 4_DedupFilterMerge
 cd 4_DedupFilterMerge
 ln -s ../3_bwa/aligned/*.RG.bam .
@@ -234,8 +232,6 @@ Create a script named `dedup_filter_merge.sh` to process the BAM files using `sa
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 #SBATCH --error=dedup_filter_merge_%A_%a.err
 
 module load samtools/1.16.1-gcc
@@ -274,24 +270,27 @@ Run the script with `sbatch dedup_filter_merge.sh`.
 
 Here's an explanation of each step:
 1. `samtools sort -n` sorts the BAM file by query name which is required for `samtools fixmate` to work.
-2. `samtools fixmate` adds mate information (`-m`) to paired-end reads which is required before duplicate marking.
+2. `samtools fixmate` adds mate information (`-m`) to paired-end reads which is necessary before duplicate marking.
 3. `samtools sort` (without the `-n` flag) sorts the BAM file by coordinate (i.e., position in the reference genome) which is required for deduplication.
 4. `samtools markdup` marks and removes (`-r`) any duplicate reads.
 5. `samtools view` filters out unaligned reads (`-F 4`) and reads with a mapping quality less than 30 (`-q 30`) and generates a BAM output file (`-b`).
-6. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the output.
+6. The "input_filter" and "passed_filter" will calculate how many reads were retained after deduplication and how many reads passed the filtering step. These values will be printed to the task-specific standard output (in this case, the `slurm.out` files).
 7. `samtools merge` merges the filtered paired-end reads.
 8. `samtools index` indexes the final BAM file, generating a `.bai` file for downstream analyses.
 
-After processing, check that the original read group information was retained:
+This line `#SBATCH --error=dedup_filter_merge_%A_%a.err` will also generate an error log for each task, which will contain some stats on the deduplication step.
+
+After processing, check that the original read group information was retained with:
 ```
 samtools view -H *.final.merged.bam | grep '@RG'
 ```
+This should print the Read Group line of the BAM file to the terminal, and the information should match what you input with the `add_read_groups.sh` script.
+
 # 5. Assess Post-Mortem Damage and Rescale BAM Files with `mapdamage2`
-We will be running the `mapdamage2` program on each of the `.final.merged.bam` files from the previous step. This will produce statistical outputs and graphical representations of damage patterns and will rescale quality scores to downweigh likely-damaged positions during variant calling.
+This step will run `mapdamage2` on each of the `.final.merged.bam` files from the previous step. This will produce statistical outputs and graphical representations of damage patterns and will rescale quality scores to downweigh likely-damaged positions during variant calling.
 
 Move out of the `4_DedupFilterMerge` analysis folder, create a new directory for `mapdamage2`, change into it, and symbolically link all necessary files (i.e., the `.final.merged.bam` files from the previous analysis and the reference sequence with index):
 ```
-cd ..
 mkdir 5_mapdamage
 cd 5_mapdamage
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
@@ -313,8 +312,6 @@ Write a script named `mapdamage.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 #SBATCH --error=mapdamage_%A_%a.err
 
 eval "$(conda shell.bash hook)"
@@ -326,18 +323,23 @@ INPUT_BAM="${SAMPLE}.final.merged.bam"
 mapDamage -i ${INPUT_BAM} -r rCRS.fasta --rescale
 ```
 Run the script with `sbatch mapdamage.sh`.
+This step will generate separate results directories for each sample containing various `.txt` files and PDF plots. The `3pGtoA_freq.txt` and `5pCtoT_freq.txt` files contain the frequencies of 5’ C>T and 3' G>A substitutions at read positions 1-25.
 
-After the job is complete, move all of the .rescaled.bam files from within the sample-specific results directories into the `5_mapdamage` directory for easier access in downstream steps. For example:
+In a local terminal, copy the resulting PDF plotsto your personal computer for inspection. This will have to be run separately for each sample-specific results directory. For example:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/5_mapdamage/results_S1.final.merged/\*pdf .
+```
+
+Move all of the .rescaled.bam files from within the sample-specific results directories into the `5_mapdamage` directory for easier access in downstream steps. For example (make sure you are in the `5_mapdamage` directory when running this command):
 ```
 mv results_S1.final.merged/*bam .
 ```
 
-# 6. Assess CpD Damage Patterns with `PMDtools`
+# 6. Estimate PMD Scores and Generate Deamination Plots with `PMDtools`
 In this step we will be running `PMDtools` on the `.final.merged.bam` files to calculate post-mortem damage (PMD) scores and assess cytosine deamination damage patterns. 
 
 Move out of the `5_mapdamage` folder, create a new directory for `PMDtools`, change into it, and symbolically link all of the `.final.merged.bam` files.
 ```
-cd ..
 mkdir 6_pmdtools
 cd 6_pmdtools
 ln -s ../4_DedupFilterMerge/*.final.merged.bam .
@@ -369,9 +371,6 @@ First we will produce distributions of PMD scores and plot them in a histogram. 
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=1_pmdscoredist_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate pmdtools
@@ -383,7 +382,10 @@ INPUT_BAM="${SAMPLE}.final.merged.bam"
 samtools view ${INPUT_BAM} | pmdtools -p > ${SAMPLE}.pmdscores.txt
 Rscript pmd_hist_v3.R ${SAMPLE}
 ```
-Run the script with `sbatch 1_pmdscoredist.sh`. Once complete, `scp` the resulting PDF files to your local computer for inspection.
+Run the script with `sbatch 1_pmdscoredist.sh`. Once complete, copy the resulting PDF files to a terminal on your local computer:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/6_pmdtools/\*pdf .
+```
 
 Next, we will run `pmdtools` at damage thresholds of 0 and 3. Write a script called `2_thresholds.sh`:
 ```
@@ -397,9 +399,6 @@ Next, we will run `pmdtools` at damage thresholds of 0 and 3. Write a script cal
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=2_thresholds_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate pmdtools
@@ -412,7 +411,7 @@ samtools view -h ${INPUT_BAM} | pmdtools --threshold 0 --header --stats 2> ${SAM
 
 samtools view -h ${INPUT_BAM} | pmdtools --threshold 3 --header --stats 2> ${SAMPLE}.pmd3.out | samtools view -Sb - > ${SAMPLE}.pmd3.bam
 ```
-Run the script with `sbatch 2_thresholds.sh`.
+Run the script with `sbatch 2_thresholds.sh`. The `.out` files generated by this step will contain information on how many sequences were read and how many sequences passed the PMD score thresholds.
 
 Lastly, we will generate deamination plots for each sample. For this step, the R script used to generate the deamination plots requires an input text file named `PMD_temp.txt`. If all samples are processed in parallel with an array, each task will create and write to `PMD_temp.txt` which could result in the file being overwritten. Therefore, we will use a for loop to process the samples one at a time and remove the `PMD_temp.txt` after each sample.
 
@@ -427,9 +426,6 @@ Write a script called `3_deaminationplot.sh`:
 #SBATCH -p short
 #SBATCH -q short
 #SBATCH -t 03:00:00
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=3_deaminationplot_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate pmdtools
@@ -452,11 +448,14 @@ done
 
 echo "All samples processed"
 ```
+Run the script with `sbatch 3_deaminationplot.sh`. Then, copy the `.deamplot.pdf` files to your local computer:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/6_pmdtools/\*.deamplot.pdf .
+```
 
 # 7. Calculate Mitogenome Coverage with `qualimap`
-Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `mapdamage2` analysis.
+Move out of the `6_pmdtools` analysis folder, create a new directory for calculating mitogenome coverage, change into it, and symbolically link all of the `.rescaled.bam` files from the `5_mapdamage` directory.
 ```
-cd ..
 mkdir 7_qualimap
 cd 7_qualimap
 ln -s ../5_mapdamage/*.rescaled.bam .
@@ -476,9 +475,6 @@ Write a script named `qualimap.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=qualimap_%A_%a.err
 
 export JAVA_TOOL_OPTIONS="-Djava.awt.headless=true"
 
@@ -490,14 +486,14 @@ INPUT_BAM="${SAMPLE}.final.merged.rescaled.bam"
 
 qualimap bamqc -bam "${INPUT_BAM}" -outdir "${SAMPLE}_results" -outfile "${SAMPLE}.report.pdf"
 ```
-Then run the script with `sbatch qualimap.sh`.
-
-To look at the result files, `scp` them to your local computer.
+Then run the script with `sbatch qualimap.sh`. This will generate separate result directories for each sample. The `genome_results.txt` files contain verious coverage statistics, and the PDFs have graphical representations of these stats. Copy the PDF files to your local computer to view. For example:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/7_qualimap/S1_results/\*pdf .
+```
 
 # 8. Generate Pileup and Call/Filter Variants
 Move out of the `7_qualimap` analysis folder, create a new directory for variant calling, change into it, and symbolically link all of the necessary files (i.e., the `.rescaled.bam` files as well as the reference sequence and index).
 ```
-cd ..
 mkdir 8_callvariants
 cd 8_callvariants
 ln -s ../5_mapdamage/*.rescaled.bam .
@@ -514,9 +510,6 @@ We first need to index the `.rescaled.bam` files. Create a script called `indexr
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=indexrescaled_%A_%a.err
 
 module load samtools/1.16.1-gcc
 
@@ -525,6 +518,7 @@ INPUT_BAM="${SAMPLE}.final.merged.rescaled.bam"
 
 samtools index ${INPUT_BAM}
 ```
+Run the script with `sbatch indexrescaled.sh`.
 
 Create a conda environment for `rtg-tools` and install the program:
 ```
@@ -542,9 +536,6 @@ Write a script called `pileup_variants.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=pileup_variants_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate rtg
@@ -562,6 +553,8 @@ bcftools call -v -c --ploidy 1 -O z ${VARIANTS_BCF} -o ${VARIANTS_VCF}
 
 rtg vcffilter -d 5 -q 30 -i ${VARIANTS_VCF} -o ${FILTERED_VCF}
 ```
+Run the script with `sbatch pileup_variants.sh`.
+
 Here's an explanation of each step:
 1. `bcftools mpileup` computes the genotype likelihoods for each BAM file. `-q 30` filters out reads with mapping qualities <30 and `-Q 30` filters out bases with qualities <30.
 2. `bcftools call` calls the variants from the genotype likelihoods generated in the previous step. `-O z` will output a compressed VCF file, `-v` includes variant sites only, `-c` calls consensus genotypes, and `--ploidy 1` sets the ploidy status to haploid which is appropriate for mtDNA. 
@@ -571,12 +564,12 @@ Afterwards, verify the filtered VCF file to ensure it looks correct:
 ```
 zcat S1.filtered.variants.vcf.gz | egrep -v '##' | head -n 10
 ```
+
 # 9. Make Mitogenome Consensus Sequences
 In this step, we will be using the filtered variants to generate mtDNA consensus sequences for each sample.
 
 Move out of the `8_callvariants` directory, create a new directory, change into it, and copy over the required files.
 ```
-cd ..
 mkdir 9_consensus
 cd 9_consensus
 cp ../8_callvariants/*.filtered.variants.vcf.gz .
@@ -601,9 +594,6 @@ Write a script called `consensus.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=consensus_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate htslib
@@ -620,6 +610,7 @@ zcat ${SAMPLE}.norm.filtered.vcf.gz | bgzip -c > ${SAMPLE}.norm.filtered.fix.vcf
 
 cat rCRS.fasta | bcftools consensus ${SAMPLE}.norm.filtered.fix.vcf.gz > ${SAMPLE}.mtDNAconsensus.fa
 ```
+Run the script with `sbatch consensus.sh`.
 Here's a description of each step:
 1. `bcftools norm` normalizes the indels from the `.filtered.variants.vcf` with respect to the reference genome and generates a normalized BCF file.
 2. `bcftools view --types snps` extracts only the single nucleotide polymorphisms (SNPs) from the normalized BCF file and generates a `.vcf.gz` file.
@@ -627,9 +618,10 @@ Here's a description of each step:
 4. `bcftools consensus` then applies the variants to the reference sequence to create a consensus sequence.
 
 # 10. Call mtDNA Haplogroup with `haplogrep`
+This step uses `haplogrep` to determine mtDNA haplogroup assignments based on the filtered variant VCF files.
+
 Move out of the `9_consensus` directory, create a new directory, change into it, and copy over the `.filtered.variants.vcf.gz` files.
 ```
-cd ..
 mkdir 10_haplogrep
 cd 10_haplogrep
 cp ../8_callvariants/*.filtered.variants.vcf.gz .
@@ -653,9 +645,6 @@ Write a script named `haplogrep.sh`:
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
-#SBATCH --error=haplogrep_%A_%a.err
 
 eval "$(conda shell.bash hook)"
 conda activate haplogrep
@@ -665,6 +654,8 @@ INPUT_VCF=${SAMPLE}.filtered.variants.vcf
 
 haplogrep classify --in ${INPUT_VCF} --format vcf --out ${SAMPLE}.haplogroup.txt --extend-report --hits 3 --lineage 1
 ```
+Run the script with `sbatch haplogrep.sh`. A `.haplogroup.txt` file will be generated for each sample which lists the top 3 haplogroup hits with quality scores and information about the included and missing polymorphisms. 
+
 The `--lineage 1` parameter creates a graph of the input samples with genotypes as a DOT file. To convert this to a PDF, we will use `graphviz`.
 Create a new conda environment and install `graphviz`:
 ```
@@ -681,18 +672,19 @@ scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCore
 ```
 
 # 11. Estimating Modern mtDNA Contamination with `contamMix`
-The last step is estimating the percentage of modern mtDNA contamination in the ancient samples using `contamMix`.
+The last step estimates the percentage of modern mtDNA contamination in the ancient samples using `contamMix`.
 
-Move out of the `10_haplogrep` folder, create a new directory for this analysis, change into it, and copy all of the required files for running this analysis (i.e., the `.rescaled.bam` files, the rCRS reference sequence and index, and the comparative sequences to check contamination against).
+Move out of the `10_haplogrep` folder, create a new directory for this analysis, change into it, and copy all of the required files for running this analysis (i.e., the `.rescaled.bam` files, the rCRS reference sequence and index).
 ```
-cd ..
 mkdir 11_contammix
 cd 11_contammix
 cp ../5_mapdamage/*.rescaled.bam .
 cp ../ref_seq/rCRS.fasta .
 cp ../ref_seq/rCRS.fasta.fai .
-cp ../ref_seq/mt311.fa .
 ```
+
+A representative sample of 311 mitochondrial genomes was used to check for modern contamination. Download this file from https://github.com/mpieva/mapping-iterative-assembler/blob/master/misc/mt311.fa to your local computer, then `scp` it to the `11_contammix` directory.
+
 First, we must create MIA (Mapping Iterative Assembler) consensus sequences for each sample. 
 Create a conda environment and install `mapping-iterative-assembler`:
 ```
@@ -704,13 +696,12 @@ Write a script for this step called `1_MIAconsensus.sh`:
 #SBATCH -J 1_MIAconsensus
 #SBATCH -A ISAAC-UTK0329
 #SBATCH --nodes=1
-#SBATCH --cpus-per-task=1
-#SBATCH -p short
-#SBATCH -q short
-#SBATCH -t 03:00:00
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=32G
+#SBATCH -p campus-bigmem
+#SBATCH -q campus-bigmem
+#SBATCH -t 24:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 #SBATCH --error=1_MIAconsensus_%A_%a.err
 
 eval "$(conda shell.bash hook)"
@@ -751,8 +742,6 @@ Then, we will combine and align the consensus sequences with the contaminating s
 #SBATCH -q short
 #SBATCH -t 03:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 #SBATCH --error=2_align_contam_%A_%a.err
 
 module load mafft/7.481-gcc
@@ -811,12 +800,10 @@ Then write a script called `4_contammix.sh`:
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=1
 #SBATCH --mem=32G
-#SBATCH -p campus
-#SBATCH -q campus
-#SBATCH -t 24:00:00
+#SBATCH -p long-bigmem
+#SBATCH -q long-bigmem
+#SBATCH -t 72:00:00
 #SBATCH --array=1-8
-#SBATCH --mail-user=rkraus5@vols.utk.edu
-#SBATCH --mail-type=ALL
 #SBATCH --error=4_contammix_%A_%a.err
 
 eval "$(conda shell.bash hook)"
@@ -826,4 +813,7 @@ SAMPLE="S${SLURM_ARRAY_TASK_ID}"
 
 contammix --samFn ${SAMPLE}.remapped.bam --malnFn ${SAMPLE}.mt311.MAFFT.fasta --figure ${SAMPLE}.contammix_fig --tabOutput
 ```
-Run the script with `sbatch 4_contammix.sh`.
+Run the script with `sbatch 4_contammix.sh`. This will generate a `.contammix_fig.pdf` for each sample. Copy this file to your local computer to view:
+```
+scp rkraus5@login.isaac.tennessee.edu:/lustre/isaac/proj/UTK0329/UTKGenomicsCoreSequencingData/241002_VL00838_5_AAG73HLM5/UTK0329_gcabana_Cabana_Kraus_241002/11_contammix/\*pdf .
+```
