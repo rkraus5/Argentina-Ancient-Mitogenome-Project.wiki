@@ -783,7 +783,7 @@ samtools view -bSh ${SAMPLE}.remapped.sam > ${SAMPLE}.remapped.bam
 Run the script with `sbatch 3_remap_consensus.sh`.
 Here's a description of each step:
 1. `bwa index` indexes the consensus FASTA files so that it can be used as a reference sequence in subsequent steps.
-2. `bwa aln` aligns the FASTQ reads (converted from the .final.rescaled.bam file) to the reference consensus sequence we generated. `-l 1000' sets the seed length to 1000, which effectively disables seeding and improves alingment accuracy for ancient DNA by allowing mismatches. `-n 0.01` sets the maximum mismatch rate to 1% of the read length. 
+2. `bwa aln` aligns the FASTQ reads (converted from the .final.rescaled.bam file) to the reference consensus sequence we generated. `-l 1000` sets the seed length to 1000 which effectively disables seeding and improves alingment accuracy for ancient DNA by allowing mismatches. `-n 0.01` sets the maximum mismatch rate to 1% of the read length. 
 3. `bwa samse` converts the resulting `.sai` file from the previous step to SAM format.
 4. `samtools faidx` creates a `.fai` index file for the consensus FASTA.
 5. `samtools view` converts the SAM file from Step 3 to a BAM file for downstream use. `-bSh` indicates that the input is in SAM format and the output should be in BAM format with the header included.
